@@ -19,7 +19,7 @@ Use Terraform >= 1.9 (cross-variable input validation), Helm 3 and Python/uv.
   image**, default **`null`**. When omitted/null, Terraform emits **no scanner
   image override**: the existing `versions["cwm-minio-tierer"] = "config/..."`
   value-file image remains selected. Without a config-file image, the chart uses
-  `ghcr.io/cloudwebmanage/cwm-minio-tierer:60f07721d9fc1fbaf5c1db2a4a037c8d0faca6ff`,
+  `ghcr.io/cloudwebmanage/cwm-minio-tierer:2845a4f8181f1552c14ccf6a4af25526c6d7ffa7`,
   which supports disabled coverage and omitted/unlimited apply budgets. The
   updater uses the same published image as its fallback.
 * Only an explicit nonempty `minio_tierer_image` writes both

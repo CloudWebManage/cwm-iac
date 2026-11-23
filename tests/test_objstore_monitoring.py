@@ -73,7 +73,7 @@ def test_existing_policy_and_redis_defaults_with_singleton_rollouts(tmp_path):
     assert len(containers) == 1
     assert containers[0]["command"] == ["redis-server", "--save", "60", "1", "--loglevel", "warning", "--appendonly", "no", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction", "--maxmemory", "0"]
     updater = next(c for c in config["sidecars"]["containers"] if c["name"] == "cwm-minio-tierer-access-updater")
-    assert updater["image"] == "ghcr.io/cloudwebmanage/cwm-minio-tierer:60f07721d9fc1fbaf5c1db2a4a037c8d0faca6ff"
+    assert updater["image"] == "ghcr.io/cloudwebmanage/cwm-minio-tierer:2845a4f8181f1552c14ccf6a4af25526c6d7ffa7"
     assert "cwmMinioTierer" not in config["tierer"]
     assert env(updater)["UPDATER_MAX_RECORDS"] == "1000000"
     assert env(updater)["UPDATER_QUEUE_SIZE"] == "128"

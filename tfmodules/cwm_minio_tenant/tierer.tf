@@ -45,7 +45,7 @@ locals {
     containers = [
       {
         name         = "cwm-iac-minio-log-metrics"
-        image        = coalesce(var.log_metrics_sidecar_image, "ghcr.io/cloudwebmanage/cwm-iac-minio-log-metrics:312e57aa58d222115075aa4247ff7e57d6f05c90")
+        image        = coalesce(var.log_metrics_sidecar_image, "ghcr.io/cloudwebmanage/cwm-iac-minio-log-metrics:dce0f2eba53aedfe44104f7a2facc0bf21181a47")
         resources    = var.vector_resources
         volumeMounts = [{ name = "host-var-lab-vector", mountPath = "/var/lib/vector/" }]
         ports        = concat([{ name = "audit-metrics", containerPort = 8799 }], var.objstore_monitoring.enabled ? [{ name = "vector-metrics", containerPort = 9598 }] : [])
@@ -63,7 +63,7 @@ locals {
       },
       {
         name      = "cwm-minio-tierer-access-updater"
-        image     = coalesce(var.minio_tierer_image, "ghcr.io/cloudwebmanage/cwm-minio-tierer:60f07721d9fc1fbaf5c1db2a4a037c8d0faca6ff")
+        image     = coalesce(var.minio_tierer_image, "ghcr.io/cloudwebmanage/cwm-minio-tierer:2845a4f8181f1552c14ccf6a4af25526c6d7ffa7")
         command   = ["/usr/local/bin/redis-updater"]
         resources = var.updater_resources
         ports     = var.objstore_monitoring.enabled ? [{ name = "updater-metrics", containerPort = 8922 }] : []
