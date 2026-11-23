@@ -5,7 +5,7 @@ set -euo pipefail
 . /root/locust.env
 . $1
 
-LOCUST_DOCKER_IMAGE="${LOCUST_DOCKER_IMAGE:-ghcr.io/cloudwebmanage/cwm-minio-api-locust:latest}"
+LOCUST_DOCKER_IMAGE="${LOCUST_DOCKER_IMAGE:-ghcr.io/cloudwebmanage/cwm-minio-api-locust:82c1bc596f02153627347a2743faf1523b3a48d5}"
 
 docker rm -f redis || true
 docker rm -f locust || true
