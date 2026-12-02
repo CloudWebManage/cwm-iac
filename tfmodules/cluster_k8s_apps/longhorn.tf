@@ -73,11 +73,11 @@ module "longhorn-app" {
     overrideSettings = (var.longhorn_use_systemlogging_role ? {
       "taint-toleration" = "cwm-iac-worker-role=system:NoExecute;cwm-iac-worker-role=logging:NoExecute"
       "system-managed-components-node-selector" = "cwm-iac-systemlogging-role:true"
-      "default-replica-count" = "1"
+      "default-replica-count" = jsonencode({"v1":"1","v2":"1"})
     } : {
       "taint-toleration" = "cwm-iac-worker-role=system:NoExecute"
       "system-managed-components-node-selector" = "cwm-iac-worker-role:system"
-      "default-replica-count" = "1"
+      "default-replica-count" = jsonencode({"v1":"1","v2":"1"})
     })
   }))
 }
