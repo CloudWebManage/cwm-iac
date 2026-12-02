@@ -62,7 +62,7 @@ resource "terraform_data" "app" {
     command = nonsensitive(<<-EOT
 set -euo pipefail
 export KUBECONFIG=${var.kubeconfig_path}
-cat <<'EOF' | ${var.tools.kubectl} replace --force --grace-period=0 -f -
+cat <<'EOF' | ${var.tools.kubectl} apply -f -
 ${yamlencode(local.manifest)}
 EOF
 EOT

@@ -67,7 +67,7 @@ resource "null_resource" "argocd_install" {
       fi
       echo '${local.argocd_kustomization_yaml}' > "${var.data_path}/argocd/kustomization.yaml"
       # The ApplicationSet CRD exceeds the client-side apply annotation limit.
-      ${local.kubectl} apply --server-side -n argocd -k "${var.data_path}/argocd"
+      ${local.kubectl} apply --server-side -n argocd -k "${var.data_path}/argocd" --force-conflicts
     EOT
   }
   provisioner "local-exec" {
