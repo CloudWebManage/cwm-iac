@@ -34,6 +34,8 @@ kube-prometheus-stack:
 
   grafana:
     tolerations: *tolerations
+    deploymentStrategy:
+      type: Recreate
     deleteDatasources:
       - name: "cdn-prometheus"
         orgId: 1
