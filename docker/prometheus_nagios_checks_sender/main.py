@@ -86,11 +86,9 @@ def get_check_rows(promqls, labels, promql_timestamp):
 def has_check_state(data, state_eval):
     for valsk in data:
         if not valsk.startswith("__"):
-            for k, v in data[valsk].items():
-                if not k.startswith('__'):
-                    locals()[k] = v
+            metrics = {k: v for k, v in data[valsk].items() if not k.startswith('__')}
             try:
-                if eval(state_eval):
+                if eval(state_eval, globals(), metrics):
                     return state_eval
             except Exception as e:
                 raise Exception(f'failed to evaluate expression:\n{state_eval}\nfor labels:\n{valsk}\nwith data:\n{data[valsk]}') from e
