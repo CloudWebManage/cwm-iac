@@ -68,8 +68,8 @@ module "app" {
     loki = {
       write = { persistence = { size = var.loki_write_storage_size } }
       loki = {
-        storage_config = {
-          aws = {
+        storage = {
+          s3 = {
             s3 = "http://${random_password.tenant-admin-user.result}:${random_password.tenant-admin-password.result}@minio.logging.svc.cluster.local"
           }
         }
