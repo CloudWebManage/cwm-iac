@@ -71,13 +71,16 @@ output "controlplane1_node_name" {
 
 locals {
   controlplane1_ssh_command = local.controlplane1_server_name != "" ? local.servers_ssh_command[local.controlplane1_server_name] : ""
-  # Existing CWM Ingress resources use nginx annotations and configuration snippets.
-  # RKE2 1.36 changes the default controller for fresh installations.
-  rke2_ingress_config = startswith(var.rke2_version, "v1.36.") ? "ingress-controller: [ingress-nginx]" : ""
   rke2_check_upgrade = "bash -s -- '${var.rke2_version}'"
   rke2_check_script = filebase64("${path.module}/check-rke2-upgrade.sh")
+  rke2_common_controlplanes_config = <<-EOF
+      etcd-snapshot-retention: 14  # snapshot every 12 hours, total of 1 week
+      ingress-controller:
+      - traefik
+      helm-controller-arg:
+      - 'job-tolerations=[{"key":"cwm-iac-worker-role","operator":"Equal","value":"system","effect":"NoExecute"}]'
+  EOF
   rke2_install_controlplane1_config = <<-EOF
-    ${local.rke2_ingress_config}
     node-name: controlplane1
     node-ip: ${local.controlplane1_private_ip}
     node-external-ip: ${local.controlplane1_public_ip}
@@ -87,13 +90,15 @@ locals {
       - ${local.controlplane1_private_ip}
       - ${local.controlplane1_public_ip}
       - controlplane.${var.name_prefix}.${var.ingress_dns_zone_domain}
-    etcd-snapshot-retention: 14  # snapshot every 12 hours, total of 1 week
+    ${local.rke2_common_controlplanes_config}
   EOF
   rke2_install_controlplane1_command = <<-EOT
     set -euo pipefail
     echo '${local.rke2_check_script}' | base64 -d | ${local.controlplane1_ssh_command} "${local.rke2_check_upgrade}"
     ${local.controlplane1_ssh_command} "mkdir -p /etc/rancher/rke2"
-    echo "${local.rke2_install_controlplane1_config}" | ${local.controlplane1_ssh_command} "cat > /etc/rancher/rke2/config.yaml"
+    cat | ${local.controlplane1_ssh_command} "cat > /etc/rancher/rke2/config.yaml" <<'EOL'
+    ${local.rke2_install_controlplane1_config}
+    EOL
     ${local.controlplane1_ssh_command} "
       curl -sfL https://get.rke2.io | INSTALL_RKE2_VERSION=${var.rke2_version} sh - &&\
       if systemctl is-active --quiet rke2-server.service; then
@@ -127,14 +132,13 @@ resource "null_resource" "rke2_install_secondary_controlplanes" {
       node-name: ${each.key}
       node-ip: ${local.server_private_ip[each.key]}
       node-external-ip: ${local.server_public_ip[each.key]}
-      ${local.rke2_ingress_config}
       advertise-address: ${local.server_private_ip[each.key]}
       tls-san:
         - 0.0.0.0
         - ${local.server_private_ip[each.key]}
         - ${local.server_public_ip[each.key]}
         - controlplane.${var.name_prefix}.${var.ingress_dns_zone_domain}
-      etcd-snapshot-retention: 14  # snapshot every 12 hours, total of 1 week
+      ${local.rke2_common_controlplanes_config}
     EOF
     command = <<-EOF
       curl -sfL https://get.rke2.io | INSTALL_RKE2_VERSION=${var.rke2_version} INSTALL_RKE2_TYPE=server sh - &&\
@@ -151,7 +155,9 @@ resource "null_resource" "rke2_install_secondary_controlplanes" {
       set -euo pipefail
       echo '${local.rke2_check_script}' | base64 -d | ${local.servers_ssh_command[each.key]} "${local.rke2_check_upgrade}"
       ${local.servers_ssh_command[each.key]} "mkdir -p /etc/rancher/rke2"
-      echo "${self.triggers.config}" | ${local.servers_ssh_command[each.key]} "cat > /etc/rancher/rke2/config.yaml"
+      cat | ${local.servers_ssh_command[each.key]} "cat > /etc/rancher/rke2/config.yaml" <<'EOL'
+      ${self.triggers.config}
+      EOL
       ${local.servers_ssh_command[local.controlplane1_server_name]} "cat /var/lib/rancher/rke2/server/node-token" \
           | ${local.servers_ssh_command[each.key]} "cat > /etc/rancher/rke2/node-token"
       ${local.servers_ssh_command[each.key]} "${self.triggers.command}"

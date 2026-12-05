@@ -104,7 +104,7 @@ resource "kubernetes_manifest" "rke2-snapshot-controller-helm-chart-config" {
   }
 }
 
-resource "kubernetes_manifest" "rke2-ingress-nginx-helm-chart-config" {
+resource "kubernetes_manifest" "rke2-traefik-helm-chart-config" {
   field_manager {
     force_conflicts = true
   }
@@ -112,7 +112,7 @@ resource "kubernetes_manifest" "rke2-ingress-nginx-helm-chart-config" {
     apiVersion = "helm.cattle.io/v1"
     kind       = "HelmChartConfig"
     metadata = {
-      name      = "rke2-ingress-nginx"
+      name      = "rke2-traefik"
       namespace = "kube-system"
     }
     spec = {
@@ -122,72 +122,26 @@ resource "kubernetes_manifest" "rke2-ingress-nginx-helm-chart-config" {
             operator: "Equal"
             value: "system"
             effect: "NoExecute"
-        controller:
-          metrics:
+        resources:
+          requests:
+            cpu: 1000m
+            memory: 800Mi
+        providers:
+          kubernetesIngressNGINX:
             enabled: true
-            serviceMonitor:
-              enabled: ${var.monitoring_enabled ? "true" : "false"}
-              namespace: monitoring
-              additionalLabels:
-                release: monitoring
-          tolerations:
-            - key: "cwm-iac-worker-role"
-              operator: "Equal"
-              value: "${var.ingress_nginx_controller_worker_role}"
-              effect: "NoExecute"
-          config:
-            allow-snippet-annotations: "true"
-            annotations-risk-level: "Critical"
-            # this is required for cert-manager, see https://cert-manager.io/docs/releases/release-notes/release-notes-1.18/
-            strict-validate-path-type: false
-            http-snippet: |
-              ${var.rke2_ingress_nginx_http_snippet}
-          extraArgs:
-            "metrics-per-host": "false"
-            "time-buckets": "0.1,0.25,0.5,1,2.5,5,10,25,50,120,360"
-          admissionWebhooks:
-            patch:
-              tolerations:
-                - key: "cwm-iac-worker-role"
-                  operator: "Equal"
-                  value: "system"
-                  effect: "NoExecute"
-          resources:
-            requests:
-              cpu: 1000m
-              memory: 800Mi
-        defaultBackend:
-          tolerations:
-            - key: "cwm-iac-worker-role"
-              operator: "Equal"
-              value: "system"
-              effect: "NoExecute"
+            ingressClassByName: true
+            migrationClass:
+              enabled: false
+            watchIngressWithoutClass: true
+        metrics:
+          prometheus:
+            buckets: "0.1,0.25,0.5,1,2.5,5,10,25,50,120,360"
+          serviceMonitor:
+            enabled: ${var.monitoring_enabled ? "true" : "false"}
+            namespace: monitoring
+            additionalLabels:
+              release: monitoring
       EOT
     }
-  }
-}
-
-resource "null_resource" "rke2-fix-helm-install-jobs" {
-  triggers = {
-    hash = sha256(jsonencode([
-      var.versions["rke2_version_suffix"], var.versions["kube"],
-      kubernetes_manifest.rke2-canal-helm-chart-config.manifest,
-      kubernetes_manifest.rke2-coredns-helm-chart-config.manifest,
-      kubernetes_manifest.rke2-metrics-server-helm-chart-config.manifest,
-      kubernetes_manifest.rke2-snapshot-controller-helm-chart-config.manifest,
-      kubernetes_manifest.rke2-ingress-nginx-helm-chart-config.manifest
-    ]))
-    command = <<-EOT
-      set -euo pipefail
-      sleep 10
-      for POD in "$(${local.kubectl} -n kube-system get pods -oname | grep helm-install)"; do
-        ${local.kubectl} -n kube-system patch $POD --type=json --patch '[{"op": "add","path": "/spec/tolerations/-","value": {"key": "cwm-iac-worker-role","operator": "Equal","value": "system","effect": "NoExecute"}}]' \
-          || true
-      done
-    EOT
-  }
-  provisioner "local-exec" {
-    command = self.triggers.command
-    interpreter = ["bash", "-c"]
   }
 }
