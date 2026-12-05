@@ -145,3 +145,23 @@ resource "kubernetes_manifest" "rke2-traefik-helm-chart-config" {
     }
   }
 }
+
+resource "kubernetes_manifest" "rke2-common-helm-chart-configa" {
+  for_each = toset(["runtimeclasses", "gateway-api-crd"])
+  field_manager {
+    force_conflicts = true
+  }
+  manifest = {
+    apiVersion = "helm.cattle.io/v1"
+    kind       = "HelmChartConfig"
+    metadata = {
+      name      = "rke2-${each.value}"
+      namespace = "kube-system"
+    }
+    spec = {
+      # see https://github.com/k3s-io/helm-controller/issues/367
+      failurePolicy = "retry"
+      forceConflicts = false
+    }
+  }
+}
