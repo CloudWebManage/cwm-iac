@@ -12,6 +12,7 @@ module "app" {
       ingress = {
         api = {
           enabled = true
+          ingressClassName = "nginx"
           annotations = {
             "cert-manager.io/cluster-issuer" = "letsencrypt"
           }
@@ -25,6 +26,7 @@ module "app" {
         }
         console = {
           enabled = true
+          ingressClassName = "nginx"
           annotations = {
             "cert-manager.io/cluster-issuer" = "letsencrypt"
           }

@@ -11,6 +11,7 @@ longhorn:
     jobEnabled: false
   ingress:
     enabled: true
+    ingressClassName: nginx
     host: ""
     annotations: 
       "cert-manager.io/cluster-issuer": "letsencrypt"
