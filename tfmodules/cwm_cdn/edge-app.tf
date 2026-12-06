@@ -1,6 +1,7 @@
 locals {
   cdn_edge_values = merge(
     {
+      trustedClientIp = { enabled = var.cdn_trusted_client_ip_enabled }
       acmeHttp01 = {
         upstreamScheme = "http"
         upstreamHost   = var.is_primary ? "acme-ingress-upstream.kube-system.svc.cluster.local" : "edge.${var.allowed_primary_cluster_name}.${var.zone_domain}"

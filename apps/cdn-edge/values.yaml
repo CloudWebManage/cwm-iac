@@ -4,6 +4,9 @@ cwmIac:
   openresty:
     image: "ghcr.io/cloudwebmanage/cwm-iac-openresty:latest"
 
+trustedClientIp:
+  enabled: false
+
 acmeHttp01:
   # these are the defaults for the primary cluster
   # for secondary clusters it will be changed to upstream to the primary cluster

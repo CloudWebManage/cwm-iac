@@ -48,6 +48,17 @@ locals {
 }
 
 resource "null_resource" "cdn_operator_install" {
+  lifecycle {
+    precondition {
+      condition = !var.cdn_trusted_client_ip_enabled || (
+        length(var.cdn_trusted_proxy_cidrs) > 0 && alltrue([
+          for cidr in var.cdn_trusted_proxy_cidrs : can(cidrhost(cidr, 0))
+        ])
+      )
+      error_message = "Trusted client IP requires explicit, valid edge proxy CIDRs."
+    }
+  }
+
   triggers = {
     command = <<-EOT
       set -euo pipefail
