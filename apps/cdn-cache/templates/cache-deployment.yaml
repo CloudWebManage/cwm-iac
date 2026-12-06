@@ -60,12 +60,19 @@ spec:
                 log_by_lua_block {
                     dofile("/etc/nginx/metrics_log.lua")
                 }
+                map $upstream_status $skip_cache_5xx {
+                    default 0;
+                    ~5[0-9][0-9]$ 1;
+                }
                 proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=cwm:500m inactive=5d;
             - name: NGINX_LOCATION_CONFIGS
               value: |
                 error_log stderr debug;
                 proxy_cache cwm;
                 proxy_cache_key "$http_x_cwmcdn_tenant_name$cwmcdn_purge_token$request_uri";
+                proxy_no_cache $skip_cache_5xx;
+                # Locally generated gateway errors use cache validity directly.
+                proxy_cache_valid 502 504 0;
                 proxy_cache_valid any 1h;
 ---
 {{- end }}
