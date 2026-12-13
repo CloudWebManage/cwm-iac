@@ -145,14 +145,20 @@ variable "cdn_policy_enabled" {
   default = false
 }
 
-variable "cdn_trusted_client_ip_enabled" {
-  type    = bool
-  default = false
+variable "cdn_trusted_proxy_cidrs" {
+  description = "Trusted edge proxy networks. A nonempty list enables trusted client IP."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for cidr in var.cdn_trusted_proxy_cidrs : can(cidrhost(cidr, 0))])
+    error_message = "Each trusted edge proxy network must be a valid CIDR."
+  }
 }
 
-variable "cdn_trusted_proxy_cidrs" {
-  type    = list(string)
-  default = []
+locals {
+  trusted_client_ip_enabled = length(var.cdn_trusted_proxy_cidrs) > 0
 }
 
 variable "cdn_captcha_egress_enabled" {

@@ -127,12 +127,16 @@ resource "kubernetes_manifest" "rke2-traefik-helm-chart-config" {
             cpu: 1000m
             memory: 800Mi
         providers:
+          kubernetesIngress:
+            enabled: false
           kubernetesIngressNGINX:
             enabled: true
             ingressClassByName: true
             migrationClass:
               enabled: false
             watchIngressWithoutClass: true
+            publishService:
+              enabled: true
         metrics:
           prometheus:
             buckets: "0.1,0.25,0.5,1,2.5,5,10,25,50,120,360"

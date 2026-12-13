@@ -28,7 +28,7 @@ locals {
               - name: CWM_CDN_POLICY_ENABLED
                 value: "${var.cdn_policy_enabled}"
               - name: CWM_CDN_TRUSTED_CLIENT_IP_ENABLED
-                value: "${var.cdn_trusted_client_ip_enabled}"
+                value: "${local.trusted_client_ip_enabled}"
               - name: CWM_CDN_TRUSTED_PROXY_CIDRS
                 value: "${join(",", var.cdn_trusted_proxy_cidrs)}"
               - name: CWM_CDN_CAPTCHA_EGRESS_ENABLED
@@ -48,17 +48,6 @@ locals {
 }
 
 resource "null_resource" "cdn_operator_install" {
-  lifecycle {
-    precondition {
-      condition = !var.cdn_trusted_client_ip_enabled || (
-        length(var.cdn_trusted_proxy_cidrs) > 0 && alltrue([
-          for cidr in var.cdn_trusted_proxy_cidrs : can(cidrhost(cidr, 0))
-        ])
-      )
-      error_message = "Trusted client IP requires explicit, valid edge proxy CIDRs."
-    }
-  }
-
   triggers = {
     command = <<-EOT
       set -euo pipefail

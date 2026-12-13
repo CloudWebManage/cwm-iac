@@ -42,7 +42,7 @@ module "api_app" {
       policy = {
         enabled = var.cdn_policy_enabled
         trustedClientIp = {
-          enabled           = var.cdn_trusted_client_ip_enabled
+          enabled           = local.trusted_client_ip_enabled
           trustedProxyCidrs = var.cdn_trusted_proxy_cidrs
         }
         captcha = {
