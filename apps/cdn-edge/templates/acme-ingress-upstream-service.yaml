@@ -8,4 +8,4 @@ spec:
     "app.kubernetes.io/name": "rke2-traefik"
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: web
