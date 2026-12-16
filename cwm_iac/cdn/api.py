@@ -112,6 +112,8 @@ def test_tenant_request(domain, path="/anything/hello/world", ip=None, insecure=
         cmd = [
             "curl",
             "-fsvk",
+            # An HTTPS proxy would resolve the host itself and defeat the POP pin.
+            "--noproxy", domain,
             "--resolve", f"{domain}:443:{ip}",
             "-H", f"Host: {domain}",
             f"https://{domain}{path}"
