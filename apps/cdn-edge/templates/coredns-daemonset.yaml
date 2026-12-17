@@ -2,16 +2,25 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: cdn-edge-coredns
+  {{- if .Values.rollingUpdates.enabled }}
+  annotations:
+    # Apply the ConfigMap first, then roll DNS before Nginx.
+    argocd.argoproj.io/sync-wave: "1"
+  {{- end }}
   labels:
     app: cdn-edge-coredns
 spec:
-  updateStrategy:
-    type: OnDelete
+  {{- include "cdn-edge.daemonSetUpdates" . | nindent 2 }}
   selector:
     matchLabels:
       app: cdn-edge-coredns
   template:
     metadata:
+      {{- if .Values.rollingUpdates.enabled }}
+      {{- $config := include (print .Template.BasePath "/configmap.yaml") . | fromYaml }}
+      annotations:
+        checksum/config: {{ index $config.data "Corefile" | sha256sum | quote }}
+      {{- end }}
       labels:
         app: cdn-edge-coredns
     spec:
@@ -49,3 +58,6 @@ spec:
             httpGet:
               port: 8181
               path: /health
+            {{- if .Values.rollingUpdates.enabled }}
+            {{- include "cdn-edge.readinessTiming" . | nindent 12 }}
+            {{- end }}

@@ -8,6 +8,7 @@ locals {
         upstreamPort   = 80
       }
     },
+    var.cdn_edge_rolling_updates ? { rollingUpdates = { enabled = true } } : {},
     (var.versions["cwm-cdn-edge-openresty"] == "latest" || startswith(var.versions["cwm-cdn-edge-openresty"], "config/")) ? {} : {
       cwmIac = {
         openresty = {

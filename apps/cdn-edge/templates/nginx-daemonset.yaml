@@ -2,16 +2,24 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: cdn-edge-nginx
+  {{- if .Values.rollingUpdates.enabled }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  {{- end }}
   labels:
     app: cdn-edge-nginx
 spec:
-  updateStrategy:
-    type: OnDelete
+  {{- include "cdn-edge.daemonSetUpdates" . | nindent 2 }}
   selector:
     matchLabels:
       app: cdn-edge-nginx
   template:
     metadata:
+      {{- if .Values.rollingUpdates.enabled }}
+      {{- $config := include (print .Template.BasePath "/configmap.yaml") . | fromYaml }}
+      annotations:
+        checksum/config: {{ index $config.data "nginx.conf" | sha256sum | quote }}
+      {{- end }}
       labels:
         app: cdn-edge-nginx
     spec:
@@ -33,6 +41,12 @@ spec:
       containers:
         - name: nginx
           image: {{ .Values.cwmIac.openresty.image | quote }}
+          {{- if .Values.rollingUpdates.enabled }}
+          readinessProbe:
+            tcpSocket:
+              port: 443
+            {{- include "cdn-edge.readinessTiming" . | nindent 12 }}
+          {{- end }}
           env:
             - name: RESOLVER_IP
               valueFrom:

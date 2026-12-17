@@ -95,6 +95,13 @@ variable "argocd_autosync" {
   default = false
 }
 
+variable "cdn_edge_rolling_updates" {
+  description = "Roll edge Nginx and CoreDNS pods when their image or configuration changes."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "tenant_certs_letsencrypt_email" {
   type = string
 }
