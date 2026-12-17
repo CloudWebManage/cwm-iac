@@ -75,3 +75,28 @@ def test_changing_proxy_protocol_only_rolls_nginx():
     after = render(rollingUpdates={"enabled": True}, trustedClientIp={"enabled": True})
     assert before["cdn-edge-nginx"]["spec"]["template"] != after["cdn-edge-nginx"]["spec"]["template"]
     assert before["cdn-edge-coredns"] == after["cdn-edge-coredns"]
+
+
+def test_rolling_zonewriter_tracks_api_image_without_restarting_proxies():
+    release = {"api": {"image": "ghcr.io/cloudwebmanage/cwm-cdn-api:release1"}}
+    before = render(rollingUpdates={"enabled": True})
+    after = render(rollingUpdates={"enabled": True}, cwmCdnApi=release)
+    zonewriter = after["cdn-edge-zonewriter"]["spec"]["template"]["spec"]["containers"][0]
+    assert zonewriter["image"] == release["api"]["image"]
+    assert after["cdn-edge-coredns"] == before["cdn-edge-coredns"]
+    assert after["cdn-edge-nginx"] == before["cdn-edge-nginx"]
+    assert render(cwmCdnApi=release) == render()
+
+
+def test_standalone_zonewriter_keeps_explicit_image():
+    image = "example.com/zonewriter:custom"
+    edge = render(rollingUpdates={"enabled": True}, cdnApiImage=image)
+    zonewriter = edge["cdn-edge-zonewriter"]["spec"]["template"]["spec"]["containers"][0]
+    assert zonewriter["image"] == image
+
+
+def test_new_tenant_dns_misses_expire_before_positive_answers():
+    corefile = render(rollingUpdates={"enabled": True})["cdn-edge"]["data"]["Corefile"]
+    assert "cache 30 {" in corefile
+    # CoreDNS defaults to a five-second minimum unless both bounds are set.
+    assert "denial 9984 1 1" in corefile

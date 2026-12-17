@@ -38,7 +38,11 @@ spec:
               name: data
       containers:
         - name: zonewriter
+          {{- if and .Values.rollingUpdates.enabled .Values.cwmCdnApi }}
+          image: {{ required "Zonewriter requires cwmCdnApi.api.image" .Values.cwmCdnApi.api.image | quote }}
+          {{- else }}
           image: {{ .Values.cdnApiImage | quote }}
+          {{- end }}
           imagePullPolicy: Always
           command: [cwm-cdn-api, start-zone-writer, "/data/zones"]
           volumeMounts:

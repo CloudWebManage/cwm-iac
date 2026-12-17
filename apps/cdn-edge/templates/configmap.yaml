@@ -93,7 +93,11 @@ data:
         directory /data/zones (.*)\.db$ {1}
         reload 1s
       }
-      cache 30
+      cache 30 {
+        # A request can arrive just before Zonewriter publishes a new tenant.
+        # Keep the default capacity and expire negative answers after one second.
+        denial 9984 1 1
+      }
       errors
       health :8181
       forward . 169.254.20.10

@@ -1,4 +1,13 @@
 locals {
+  edge_openresty_source = var.versions["cwm-cdn-edge-openresty"] == "latest" ? "config/auto-updated" : var.versions["cwm-cdn-edge-openresty"]
+  edge_openresty_config_files = startswith(local.edge_openresty_source, "config/") ? [
+    "${local.edge_openresty_source}/cwm-iac/openresty.yaml"
+  ] : []
+  cdn_edge_config_files = concat(
+    local.edge_openresty_config_files,
+    var.cdn_edge_rolling_updates ? local.cdn_api_config_files : []
+  )
+
   cdn_edge_values = merge(
     {
       trustedClientIp = { enabled = local.trusted_client_ip_enabled }
@@ -9,10 +18,11 @@ locals {
       }
     },
     var.cdn_edge_rolling_updates ? { rollingUpdates = { enabled = true } } : {},
-    (var.versions["cwm-cdn-edge-openresty"] == "latest" || startswith(var.versions["cwm-cdn-edge-openresty"], "config/")) ? {} : {
+    var.cdn_edge_rolling_updates ? local.cdn_api_image_values : {},
+    length(local.edge_openresty_config_files) > 0 ? {} : {
       cwmIac = {
         openresty = {
-          image = "ghcr.io/cloudwebmanage/cwm-iac-openresty:${var.versions["cwm-cdn-edge-openresty"]}"
+          image = "ghcr.io/cloudwebmanage/cwm-iac-openresty:${local.edge_openresty_source}"
         }
       }
     }
@@ -28,13 +38,8 @@ module "edge-app" {
   kubeconfig_path  = var.kubeconfig_path
   values           = local.cdn_edge_values
   configSource     = var.argocdConfigSource
-  configValueFiles = var.versions["cwm-cdn-edge-openresty"] == "latest" ? [
-    "config/auto-updated/cwm-iac/openresty.yaml"
-    ] : (
-    startswith(var.versions["cwm-cdn-edge-openresty"], "config/") ? [
-      "${var.versions["cwm-cdn-edge-openresty"]}/cwm-iac/openresty.yaml"
-    ] : null
-  )
+  configValueFiles = length(local.cdn_edge_config_files) > 0 ? local.cdn_edge_config_files : null
+
   autosync                        = var.argocd_autosync
   targetRevisionFromVersionByName = true
 }

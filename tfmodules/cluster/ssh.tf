@@ -18,7 +18,6 @@ output "servers_ssh_port" {
 
 locals {
   init_ssh_script_template = <<-EOF
-    echo ${base64encode("${var.ssh_pubkey}\n\n__SERVER_SSH_PUBKEYS__")} | base64 -d > .ssh/authorized_keys &&\
     if [ -f /etc/ssh/sshd_config.d/50-cloud-init.conf ]; then
       sed -i 's/PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config.d/50-cloud-init.conf
     fi &&\
@@ -38,13 +37,9 @@ resource "null_resource" "init_ssh_bastion" {
   triggers = {
     v = 6
     command = replace(
-      replace(
-        local.init_ssh_script_template,
-        "__LISTEN_ADDR__",
-        "0.0.0.0:${random_integer.bastion_ssh_port.result}"
-      ),
-      "__SERVER_SSH_PUBKEYS__",
-      lookup(each.value, "ssh_pubkey", "")
+      local.init_ssh_script_template,
+      "__LISTEN_ADDR__",
+      "0.0.0.0:${random_integer.bastion_ssh_port.result}"
     )
   }
   provisioner "local-exec" {
@@ -114,6 +109,28 @@ data "external" "ssh_known_hosts" {
       echo '{}'
     EOT
   ]
+}
+
+resource "terraform_data" "set_ssh_authorized_keys" {
+  for_each = var.servers
+  depends_on = [
+    null_resource.init_ssh_servers,
+    data.external.ssh_known_hosts,
+    local_file.ssh_config,
+  ]
+  triggers_replace = {
+    command = <<-EOT
+      set -euo pipefail
+      echo ${base64encode(var.ssh_pubkey)} | base64 -d > .ssh/authorized_keys
+      echo ${base64encode(each.value.ssh_pubkey != null ? each.value.ssh_pubkey : "")} | base64 -d >> .ssh/authorized_keys
+    EOT
+  }
+  provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
+    command = <<-EOT
+      ${local.servers_ssh_command[each.key]} "${self.triggers_replace.command}"
+    EOT
+  }
 }
 
 locals {

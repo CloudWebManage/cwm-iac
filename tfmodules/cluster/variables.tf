@@ -51,6 +51,7 @@ variable "servers" {
     ram_mb        = number
     kamatera_server_name = optional(string)  # Optional override for the Kamatera server name
     ingress       = optional(bool)  # Whether this server should be added to the ingress DNS records
+    ssh_pubkey    = optional(string)  # Optional SSH public key for this server
   }))
 }
 
