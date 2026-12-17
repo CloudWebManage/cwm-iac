@@ -12,7 +12,7 @@ resource "kamatera_server" "servers" {
   managed = each.value.managed != null ? each.value.managed : var.default_managed
   monthly_traffic_package = each.value.monthly_traffic_package != null ? each.value.monthly_traffic_package : var.default_monthly_traffic_package
   ram_mb = each.value.ram_mb
-  ssh_pubkey = var.ssh_pubkey
+  ssh_pubkey = "${var.ssh_pubkey}\n\n${lookup(each.value, "ssh_pubkey", "")}"
 
   network {
     name = "wan"

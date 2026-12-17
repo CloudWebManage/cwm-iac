@@ -18,7 +18,7 @@ output "servers_ssh_port" {
 
 locals {
   init_ssh_script_template = <<-EOF
-    echo ${base64encode(var.ssh_pubkey)} | base64 -d > .ssh/authorized_keys &&\
+    echo ${base64encode("${var.ssh_pubkey}\n\n__SERVER_SSH_PUBKEYS__")} | base64 -d > .ssh/authorized_keys &&\
     if [ -f /etc/ssh/sshd_config.d/50-cloud-init.conf ]; then
       sed -i 's/PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config.d/50-cloud-init.conf
     fi &&\
@@ -38,9 +38,13 @@ resource "null_resource" "init_ssh_bastion" {
   triggers = {
     v = 6
     command = replace(
-      local.init_ssh_script_template,
-      "__LISTEN_ADDR__",
-      "0.0.0.0:${random_integer.bastion_ssh_port.result}"
+      replace(
+        local.init_ssh_script_template,
+        "__LISTEN_ADDR__",
+        "0.0.0.0:${random_integer.bastion_ssh_port.result}"
+      ),
+      "__SERVER_SSH_PUBKEYS__",
+      lookup(each.value, "ssh_pubkey", "")
     )
   }
   provisioner "local-exec" {
