@@ -17,44 +17,64 @@ data:
 
       init_worker_by_lua_block {
           prometheus = require("prometheus").init("prometheus_metrics")
-          metric_connections = prometheus:counter("nginx_stream_connections_total", "Number of Stream connections", {"server_name"})
+          metric_connections = prometheus:counter("nginx_stream_connections_total", "Number of Stream connections", {"sni"})
       }
 
-      preread_by_lua_block {
-          local sni = ngx.var.ssl_preread_server_name or ""
-          metric_connections:inc(1, {sni})
-      }
-
-      resolver __RESOLVER_IP__ valid=30s ipv6=off;
-      resolver_timeout 2s;
+      lua_shared_dict stream_routes 2m;
+      {{- include "cdn-edge.serviceNetwork" . | nindent 6 }}
 
       server {
         listen 443;
         ssl_preread on;
+        set $tenant_ip "";
+        preread_by_lua_block {
+          {{- include "cdn-edge.tenantRoute" . | nindent 10 }}
+          local sni = ngx.var.ssl_preread_server_name or ""
+          local ip = tenant_address(sni, ngx.shared.stream_routes)
+          if not ip then return ngx.exit(ngx.ERROR) end
+          ngx.var.tenant_ip = ip
+          {{- if .Values.tenantServiceCidr }}
+          if ngx.var.in_service_network ~= "1" then return ngx.exit(ngx.ERROR) end
+          {{- end }}
+        }
+        log_by_lua_block {
+          local sni = ngx.var.ssl_preread_server_name or ""
+          metric_connections:inc(1, {sni == "" and "absent" or "present"})
+        }
         proxy_connect_timeout 10s;
         proxy_timeout 300s;
         {{- if .Values.trustedClientIp.enabled }}
         proxy_protocol on;
         proxy_bind $server_addr;
         {{- end }}
-        proxy_pass $ssl_preread_server_name:443;
+        proxy_pass $tenant_ip:443;
       }
 
       server {
         listen 9999;
         content_by_lua_block {
+          -- Closing a TCP socket with unread HTTP headers can reset the response.
+          local sock = assert(ngx.req.socket())
+          sock:settimeout(2000)
+          local read = assert(sock:receiveuntil("\r\n\r\n"))
+          local request = read(8192)
+          if not request or #request >= 8192 or not request:match("^GET /metrics HTTP/1%.[01]%s") then
+            return
+          end
           local metrics = table.concat(prometheus:metric_data(), "")
-          ngx.print("HTTP/1.1 200 OK\r\n")
-          ngx.print("Content-Type: text/plain\r\n")
-          ngx.print("Content-Length: " .. #metrics .. "\r\n\r\n")
-          ngx.print(metrics)
+          ngx.print("HTTP/1.1 200 OK\r\nConnection: close\r\n",
+                    "Content-Type: text/plain; version=0.0.4\r\n",
+                    "Content-Length: ", #metrics, "\r\n\r\n", metrics)
+          ngx.flush(true)
         }
       }
     }
 
     http {
       access_log off;
-      resolver __RESOLVER_IP__ valid=30s ipv6=off;
+      lua_shared_dict http_routes 2m;
+      {{- include "cdn-edge.serviceNetwork" . | nindent 6 }}
+      resolver 169.254.20.10 valid=30s ipv6=off;
       resolver_timeout 2s;
 
       server {
@@ -74,6 +94,13 @@ data:
         proxy_read_timeout 300s;
 
         location ^~ /.well-known/acme-challenge/ {
+          # A secondary may forward once to the primary. Bound even a
+          # misconfigured primary name that resolves back to an edge.
+          access_by_lua_block {
+            local hop = ngx.var.http_x_cwmcdn_acme_hop
+            if hop and hop ~= "" and hop ~= "1" then return ngx.exit(502) end
+            ngx.req.set_header("X-CWMCDN-ACME-Hop", hop == "1" and "2" or "1")
+          }
           set $acme_upstream {{ .Values.acmeHttp01.upstreamHost }};
           proxy_pass {{ .Values.acmeHttp01.upstreamScheme }}://$acme_upstream:{{ .Values.acmeHttp01.upstreamPort }};
         }
@@ -82,7 +109,17 @@ data:
           {{- if .Values.trustedClientIp.enabled }}
           proxy_bind $server_addr;
           {{- end }}
-          proxy_pass http://$host:80;
+          set $tenant_ip "";
+          access_by_lua_block {
+            {{- include "cdn-edge.tenantRoute" . | nindent 12 }}
+            local ip, status = tenant_address(ngx.var.host, ngx.shared.http_routes)
+            if not ip then return ngx.exit(status or 421) end
+            ngx.var.tenant_ip = ip
+            {{- if .Values.tenantServiceCidr }}
+            if ngx.var.in_service_network ~= "1" then return ngx.exit(421) end
+            {{- end }}
+          }
+          proxy_pass http://$tenant_ip:80;
         }
       }
     }
@@ -94,11 +131,22 @@ data:
         reload 1s
       }
       cache 30 {
+        # Preserve short positive TTLs so deleted and reassigned routes expire on time.
+        success 9984 30 0
         # A request can arrive just before Zonewriter publishes a new tenant.
         # Keep the default capacity and expire negative answers after one second.
         denial 9984 1 1
+        # An entirely absent zone has no matching forwarder.
+        servfail 1s
       }
-      errors
+      errors {
+        consolidate 1m "no next plugin found$" info
+      }
       health :8181
-      forward . 169.254.20.10
+      # Keep the previous proxy working during the DNS-first rollout.
+      # Never fall through to public DNS for arbitrary tenant names.
+      forward svc.cluster.local 169.254.20.10
+      {{- if not (hasSuffix ".svc.cluster.local" .Values.acmeHttp01.upstreamHost) }}
+      forward {{ .Values.acmeHttp01.upstreamHost }} 169.254.20.10
+      {{- end }}
     }

@@ -25,7 +25,21 @@ spec:
               value: "router"
             - name: NGINX_HTTP_CONFIGS
               value: |
-                include /etc/nginx/metrics.conf;
+                include /etc/nginx/metrics_shared_dict.conf;
+                include /etc/nginx/metrics_server.conf;
+                init_worker_by_lua_block {
+                    dofile("/etc/nginx/metrics_init.lua")
+                    -- Keep the expected inventory independent of shard pod discovery.
+                    local expected = prometheus:gauge("cdn_cache_shard_expected", "Configured cache shard", {"shard"})
+                    {{- range $name, $_ := .Values.cacheServers }}
+                    expected:set(1, { {{ $name | quote }} })
+                    {{- end }}
+                }
+            - name: NGINX_SERVER_CONFIGS
+              value: |
+                log_by_lua_block {
+                    dofile("/etc/nginx/metrics_log.lua")
+                }
             - name: NGINX_UPSTREAM_CACHE_SERVERS
               value: |
                 {{- range $name, $server := .Values.cacheServers }}

@@ -8,35 +8,61 @@ data:
       - job_name: federate_cdn
         scrape_interval: 60s
         metrics_path: /federate
-        scheme: http
+        honor_labels: true
         params:
           'match[]':
-            - '{__name__="nginx_http_request_duration_seconds_sum"}'
-            - '{__name__="nginx_http_request_duration_seconds_count"}'
-            - '{__name__="nginx_http_request_duration_seconds_bucket"}'
-            - '{__name__="nginx_http_request_size_bytes_sum"}'
-            - '{__name__="nginx_http_request_size_bytes_count"}'
-            - '{__name__="nginx_http_request_size_bytes_bucket"}'
-            - '{__name__="nginx_http_requests_total"}'
-            - '{__name__="nginx_stream_connections_total"}'
+            - '{__name__=~"nginx_http_request_(duration_seconds|size_bytes)_(sum|count|bucket)|nginx_http_requests_total|nginx_stream_connections_total"}'
+            - '{__name__=~"cdn_http_(requests|response_bytes)_total",job="tenant",namespace!=""}'
+            - '{__name__="cdn_cache_requests_total",job="cache"}'
+            - '{__name__="cdn_metrics_ready",job="tenant",namespace!=""}'
+            - '{__name__="up",job=~"tenant|cache|cache-router|edge-nginx"}'
         static_configs:
           - targets: ['cdn-api-prometheus-server:80']
         metric_relabel_configs:
-          - regex: '^(instance|host|exported_instance)$'
-            action: labeldrop
           - target_label: cluster
-            replacement: {{ .Values.vmagent.clusterLabel }}
+            replacement: {{ .Values.vmagent.clusterLabel | quote }}
   streamAggr.yaml: |
-    - name: nginx_counters
-      match:
-        - '{__name__="nginx_http_request_duration_seconds_sum"}'
-        - '{__name__="nginx_http_request_duration_seconds_count"}'
-        - '{__name__="nginx_http_request_duration_seconds_bucket"}'
-        - '{__name__="nginx_http_request_size_bytes_sum"}'
-        - '{__name__="nginx_http_request_size_bytes_count"}'
-        - '{__name__="nginx_http_request_size_bytes_bucket"}'
-        - '{__name__="nginx_http_requests_total"}'
-        - '{__name__="nginx_stream_connections_total"}'
+    # Keep full input identity (including host and instance) for reset detection.
+    # Only the listed grouping labels survive in remote storage.
+    - name: nginx_rates
+      match: '{__name__=~"nginx_http_request_(duration_seconds|size_bytes)_(sum|count|bucket)|nginx_http_requests_total|nginx_stream_connections_total"}'
       interval: 1h
       enable_windows: true
+      by: [cluster, namespace, job, status, le, sni]
       outputs: [rate_sum]
+      output_relabel_configs:
+        - source_labels: [__name__]
+          regex: '(.+):1h_by_.+_rate_sum'
+          target_label: __name__
+          replacement: '${1}:1h_rate_sum'
+    - name: cdn_counts
+      match: '{__name__=~"cdn_http_(requests|response_bytes)_total|cdn_cache_requests_total"}'
+      interval: 1h
+      enable_windows: true
+      by: [cluster, namespace, job, layer, status, cache_status]
+      # Establish a baseline on restart before counting newly created series.
+      ignore_first_sample_interval: 2m
+      outputs: [increase]
+      output_relabel_configs:
+        - source_labels: [__name__]
+          regex: '(.+):1h_by_.+_increase'
+          target_label: __name__
+          replacement: '${1}:1h_increase'
+    - name: cdn_coverage
+      match: '{__name__=~"up|cdn_metrics_ready",job=~"tenant|cache|cache-router|edge-nginx"}'
+      interval: 1h
+      enable_windows: true
+      by: [cluster, namespace, job]
+      outputs: [sum_samples, count_samples, count_series]
+      output_relabel_configs:
+        - source_labels: [__name__]
+          regex: 'up:1h_by_.+_(sum_samples|count_samples|count_series)'
+          target_label: __name__
+          replacement: 'cdn_scrape:1h_${1}'
+        - source_labels: [__name__]
+          regex: 'cdn_metrics_ready:1h_by_.+_sum_samples'
+          target_label: __name__
+          replacement: 'cdn_metrics_ready:1h_sum_samples'
+        - source_labels: [__name__]
+          regex: 'cdn_metrics_ready:1h_by_.+'
+          action: drop

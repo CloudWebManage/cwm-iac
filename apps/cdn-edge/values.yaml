@@ -8,6 +8,10 @@ cwmIac:
 rollingUpdates:
   enabled: false
 
+# Set to the verified IPv4 Service network for this POP. Until set, only
+# private Zonewriter tenant destinations are eligible.
+tenantServiceCidr: ""
+
 trustedClientIp:
   enabled: false
 

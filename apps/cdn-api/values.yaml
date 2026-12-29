@@ -131,9 +131,11 @@ prometheus:
           kubernetes_sd_configs:
             - role: pod
           relabel_configs:
-            - source_labels: [__meta_kubernetes_pod_label_app]
+            - source_labels: [__meta_kubernetes_pod_container_name, __meta_kubernetes_pod_container_port_name, __meta_kubernetes_pod_phase]
               action: keep
-              regex: "cache.*"
+              regex: "cache;metrics;Running"
+            - source_labels: [__meta_kubernetes_pod_label_app]
+              target_label: shard
             - source_labels: [__meta_kubernetes_namespace]
               action: keep
               regex: "cdn-cache"
@@ -143,8 +145,26 @@ prometheus:
               replacement: $1:9999
     alerting_rules.yml:
       groups:
+        - name: cdn-scrapes
+          rules:
+            - alert: CdnScrapeMissing
+              expr: up{job=~"tenant|cache|cache-router|edge-nginx"} == 0 or absent(up{job="cache"}) or absent(up{job="cache-router"}) or absent(up{job="edge-nginx"})
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: CDN scrape failed or a required job has no targets
         - name: cdn-cache-capacity
           rules:
+            - alert: CdnCacheShardScrapeMismatch
+              expr: |
+                max by (shard) (cdn_cache_shard_expected{job="cache-router"})
+                  unless on (shard) (count by (shard) (up{job="cache"} == 1) == 1)
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: Expected one healthy scrape target for each configured CDN shard
             - alert: CdnCacheHighRequestRate
               expr: sum(rate(nginx_http_requests_total{job=~"cache|cache-router"}[5m])) > 1000
               for: 15m
@@ -154,7 +174,7 @@ prometheus:
                 summary: CDN cache/router request rate is high
                 description: Review cache/router capacity and add cache shards if sustained request rate remains high.
             - alert: CdnCacheLowHitRatio
-              expr: sum(rate(nginx_http_requests_total{job="cache",host!="_"}[10m])) / clamp_min(sum(rate(nginx_http_requests_total{job="cache"}[10m])), 1) < 0.5
+              expr: (sum(rate(cdn_cache_requests_total{job="cache",cache_status="HIT"}[10m])) or vector(0)) / sum(rate(cdn_cache_requests_total{job="cache",cache_status=~"HIT|MISS"}[10m])) < 0.5
               for: 30m
               labels:
                 severity: warning

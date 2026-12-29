@@ -1,4 +1,23 @@
+{{- if .Values.cacheAdmin.enabled }}
+{{- $port := .Values.cacheAdmin.port }}
+{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" (toString $port))) (gt (int $port) 65535) (has (int $port) (list 80 9999)) }}
+{{- fail "cacheAdmin.port must be 1-65535 and distinct from HTTP (80) and metrics (9999)" }}
+{{- end }}
+{{- end }}
+{{- $counts := dict }}
+{{- range $server := .Values.cacheServers }}
+{{- $node := required "cacheServers requires nodeName" $server.nodeName }}
+{{- $_ := set $counts $node (add1 (get $counts $node)) }}
+{{- end }}
+{{- range $key := list "maxMiBPerNode" "minFreeMiB" }}
+{{- $value := get $.Values.cacheStorage $key }}
+{{- if or (not (regexMatch "^[1-9][0-9]*$" (toString $value))) (le (int64 $value) 0) }}
+{{- fail (printf "cacheStorage.%s must be a positive integer" $key) }}
+{{- end }}
+{{- end }}
 {{- range $name, $server := .Values.cacheServers }}
+{{- $share := div $.Values.cacheStorage.maxMiBPerNode (get $counts $server.nodeName) }}
+{{- if lt $share 1 }}{{ fail "cacheStorage.maxMiBPerNode must allow at least 1 MiB per shard" }}{{ end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +27,10 @@ spec:
     matchLabels:
       app: {{ $name | quote }}
   replicas: 1
+  # Drain the shard before upgrading. Two cache loaders or purge journal
+  # writers must never share the same hostPath during a rollout.
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -16,6 +39,7 @@ spec:
       volumes:
         - name: cache
           hostPath:
+            type: DirectoryOrCreate
             path: "/var/lib/cwm/cdn-cache/{{ $name }}"
       nodeSelector:
         kubernetes.io/hostname: {{ $server.nodeName | quote }}
@@ -24,12 +48,25 @@ spec:
           operator: Equal
           value: cdn
           effect: NoExecute
+      initContainers:
+        - name: cleanup-legacy-cache
+          image: {{ $.Values.cwmCdnApi.cacheNginx.image | quote }}
+          command: ["python3", "-I", "-c"]
+          args:
+            - |
+{{ required "missing legacy cache cleanup script" ($.Files.Get "cleanup_legacy_cache.py") | indent 14 }}
+            - /var/cache/nginx
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
       containers:
         - name: cache
           image: {{ $.Values.cwmCdnApi.cacheNginx.image | quote }}
           ports:
             - name: http
               containerPort: 80
+            - name: metrics
+              containerPort: 9999
             {{- if $.Values.cacheAdmin.enabled }}
             - name: admin
               containerPort: {{ $.Values.cacheAdmin.port }}
@@ -51,23 +88,37 @@ spec:
                   name: {{ $.Values.cacheAdmin.tokenSecretName | quote }}
                   key: {{ $.Values.cacheAdmin.tokenSecretKey | quote }}
             {{- end }}
+            {{- $init := `dofile("/etc/nginx/metrics_init.lua")
+metric_cache = prometheus:counter("cdn_cache_requests_total", "Shard requests by cache outcome", {"cache_status"})` }}
             - name: NGINX_INIT_WORKER_BY_LUA_BLOCK
               value: |
-                dofile("/etc/nginx/metrics_init.lua")
+{{ $init | indent 16 }}
             - name: NGINX_HTTP_CONFIGS
               value: |
                 include /etc/nginx/metrics_shared_dict.conf;
-                log_by_lua_block {
-                    dofile("/etc/nginx/metrics_log.lua")
+                include /etc/nginx/metrics_server.conf;
+                {{- if not $.Values.cacheAdmin.enabled }}
+                init_worker_by_lua_block {
+{{ $init | indent 20 }}
                 }
+                {{- end }}
                 map $upstream_status $skip_cache_5xx {
                     default 0;
                     ~5[0-9][0-9]$ 1;
                 }
-                proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=cwm:500m inactive=5d;
+                # Keep the purge journal above the directory walked by the cache loader.
+                proxy_cache_path /var/cache/nginx/objects levels=1:2 keys_zone=cwm:500m inactive=5d max_size={{ $share }}m min_free={{ $.Values.cacheStorage.minFreeMiB }}m use_temp_path=off;
+            - name: NGINX_SERVER_CONFIGS
+              value: |
+                log_by_lua_block {
+                    metric_cache:inc(1, {ngx.var.upstream_cache_status or "unknown"})
+                    dofile("/etc/nginx/metrics_log.lua")
+                }
             - name: NGINX_LOCATION_CONFIGS
               value: |
                 error_log stderr debug;
+                # Nginx creates this worker-writable parent even on a fresh volume.
+                proxy_temp_path /var/cache/nginx;
                 proxy_cache cwm;
                 proxy_cache_key "$http_x_cwmcdn_tenant_name$cwmcdn_purge_token$request_uri";
                 proxy_no_cache $skip_cache_5xx;
