@@ -55,6 +55,7 @@ module "cache-app" {
   values = merge(
     {
       cacheServers = var.cache_servers
+      cacheStorage = var.cache_storage
       cacheAdmin = {
         enabled         = var.cache_admin_enabled
         port            = var.cache_admin_port

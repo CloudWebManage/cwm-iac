@@ -44,7 +44,7 @@
       "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0},
       "id": 3,
       "options": {"legend": {"calcs": ["lastNotNull"], "displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "single", "sort": "none"}},
-      "targets": [{"expr": "sum by (server_name) (rate(nginx_stream_connections_total{job=\"edge-nginx\"}[5m]))", "legendFormat": "{{server_name}}", "refId": "A"}],
+      "targets": [{"expr": "sum by (sni) (rate(nginx_stream_connections_total{job=\"edge-nginx\"}[5m]))", "legendFormat": "{{sni}}", "refId": "A"}],
       "title": "Edge stream connection rate",
       "type": "timeseries"
     }

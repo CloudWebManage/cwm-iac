@@ -1,3 +1,9 @@
+# Shared by all shards on each hostname. The free-space floor also protects
+# smaller root filesystems. Both thresholds trigger asynchronous eviction.
+cacheStorage:
+  maxMiBPerNode: 358400
+  minFreeMiB: 51200
+
 cacheServers: {}
 #  "cache1":
 #    nodeName: "cdn1"

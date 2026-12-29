@@ -123,7 +123,7 @@
           },
           "disableTextWrap": false,
           "editorMode": "builder",
-          "expr": "sum by(server_name) (rate(nginx_stream_connections_total{server_name=~\"cmcdnlt-.*\"}[5m]))",
+          "expr": "sum by(sni) (rate(nginx_stream_connections_total{job=\"edge-nginx\"}[5m]))",
           "fullMetaSearch": false,
           "includeNullMetadata": true,
           "key": "Q-2f468a29-406d-4f83-8a6f-751c17ff24b7-0",
@@ -133,7 +133,7 @@
           "useBackend": false
         }
       ],
-      "title": "edge - stream connections",
+      "title": "edge - all stream connections by SNI presence",
       "type": "timeseries"
     },
     {
@@ -226,7 +226,7 @@
           },
           "disableTextWrap": false,
           "editorMode": "code",
-          "expr": "sum by(namespace) (rate(nginx_http_requests_total{namespace=~\"cmcdnlt-.*\", host!=\"_\"}[5m]))\n/\nsum by(namespace) (rate(nginx_http_requests_total{namespace=~\"cmcdnlt-.*\"}[5m]))\n* 100\n",
+          "expr": "sum by(namespace) (rate(cdn_http_requests_total{namespace=~\"cmcdnlt-.*\",layer=\"front\",cache_status=\"HIT\"}[5m])) / sum by(namespace) (rate(cdn_http_requests_total{namespace=~\"cmcdnlt-.*\",layer=\"front\",cache_status=~\"HIT|MISS\"}[5m])) * 100",
           "fullMetaSearch": false,
           "includeNullMetadata": false,
           "legendFormat": "__auto",
@@ -235,7 +235,7 @@
           "useBackend": false
         }
       ],
-      "title": "tenant % non-cached",
+      "title": "tenant hit percentage (HIT / HIT + MISS)",
       "type": "timeseries"
     },
     {

@@ -12,7 +12,7 @@ data:
       "title": "CDN Nginx Aggregated Metrics",
       "schemaVersion": 36,
       "version": 1,
-      "refresh": "30s",
+      "refresh": "5m",
       "datasource": {
         "type": "prometheus",
         "uid": "PF4B74AA7F0FE8DA4"
@@ -25,7 +25,7 @@ data:
             "type": "query",
             "label": "Cluster",
             "datasource": "vmaggregator",
-            "query": "label_values(nginx_http_requests_total:2m_rate_sum, cluster)",
+            "query": "label_values(nginx_http_requests_total:1h_rate_sum, cluster)",
             "includeAll": true,
             "multi": true
           },
@@ -34,7 +34,7 @@ data:
             "type": "query",
             "label": "Namespace",
             "datasource": "vmaggregator",
-            "query": "label_values(nginx_http_requests_total:2m_rate_sum{cluster=~\"$cluster\"}, namespace)",
+            "query": "label_values(nginx_http_requests_total:1h_rate_sum{cluster=~\"$cluster\"}, namespace)",
             "includeAll": true,
             "multi": true
           },
@@ -43,16 +43,16 @@ data:
             "type": "query",
             "label": "Job",
             "datasource": "vmaggregator",
-            "query": "label_values(nginx_http_requests_total:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\"}, job)",
+            "query": "label_values(nginx_http_requests_total:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\"}, job)",
             "includeAll": true,
             "multi": true
           },
           {
-            "name": "server_name",
+            "name": "sni",
             "type": "query",
-            "label": "Stream Server",
+            "label": "SNI present",
             "datasource": "vmaggregator",
-            "query": "label_values(nginx_stream_connections_total:2m_rate_sum{cluster=~\"$cluster\"}, server_name)",
+            "query": "label_values(nginx_stream_connections_total:1h_rate_sum{cluster=~\"$cluster\"}, sni)",
             "includeAll": true,
             "multi": true
           }
@@ -60,6 +60,30 @@ data:
       },
 
       "panels": [
+        {
+          "datasource": "vmaggregator",
+          "title": "Front requests per hour by status and cache outcome",
+          "type": "timeseries",
+          "targets": [{
+            "expr": "sum by(cluster, namespace, status_class, cache_status) (label_replace(cdn_http_requests_total:1h_increase{cluster=~\"$cluster\", namespace=~\"$namespace\", job=\"tenant\", layer=\"front\"}, \"status_class\", \"${1}xx\", \"status\", \"([1-5])[0-9][0-9]\"))"
+          }]
+        },
+        {
+          "datasource": "vmaggregator",
+          "title": "Front response body bytes per hour",
+          "type": "timeseries",
+          "targets": [{
+            "expr": "sum by(cluster, namespace) (cdn_http_response_bytes_total:1h_increase{cluster=~\"$cluster\", namespace=~\"$namespace\", job=\"tenant\", layer=\"front\"})"
+          }]
+        },
+        {
+          "datasource": "vmaggregator",
+          "title": "Tenant scrape coverage for observed targets (60 samples per hour)",
+          "type": "timeseries",
+          "targets": [{
+            "expr": "cdn_scrape:1h_sum_samples{cluster=~\"$cluster\",namespace=~\"$namespace\",job=\"tenant\"} / (60 * cdn_scrape:1h_count_series{cluster=~\"$cluster\",namespace=~\"$namespace\",job=\"tenant\"})"
+          }]
+        },
 
         {
           "datasource": {
@@ -70,7 +94,7 @@ data:
           "type": "timeseries",
           "targets": [
             {
-              "expr": "sum(nginx_http_requests_total:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"})",
+              "expr": "sum(nginx_http_requests_total:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"})",
               "legendFormat": "requests"
             }
           ]
@@ -85,19 +109,19 @@ data:
           "type": "timeseries",
           "targets": [
             {
-              "expr": "histogram_quantile(0.50, sum(nginx_http_request_duration_seconds_bucket:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
+              "expr": "histogram_quantile(0.50, sum(nginx_http_request_duration_seconds_bucket:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
               "legendFormat": "p50"
             },
             {
-              "expr": "histogram_quantile(0.90, sum(nginx_http_request_duration_seconds_bucket:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
+              "expr": "histogram_quantile(0.90, sum(nginx_http_request_duration_seconds_bucket:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
               "legendFormat": "p90"
             },
             {
-              "expr": "histogram_quantile(0.95, sum(nginx_http_request_duration_seconds_bucket:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
+              "expr": "histogram_quantile(0.95, sum(nginx_http_request_duration_seconds_bucket:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
               "legendFormat": "p95"
             },
             {
-              "expr": "histogram_quantile(0.99, sum(nginx_http_request_duration_seconds_bucket:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
+              "expr": "histogram_quantile(0.99, sum(nginx_http_request_duration_seconds_bucket:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
               "legendFormat": "p99"
             }
           ]
@@ -112,11 +136,11 @@ data:
           "type": "timeseries",
           "targets": [
             {
-              "expr": "histogram_quantile(0.50, sum(nginx_http_request_size_bytes_bucket:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
+              "expr": "histogram_quantile(0.50, sum(nginx_http_request_size_bytes_bucket:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
               "legendFormat": "p50"
             },
             {
-              "expr": "histogram_quantile(0.90, sum(nginx_http_request_size_bytes_bucket:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
+              "expr": "histogram_quantile(0.90, sum(nginx_http_request_size_bytes_bucket:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) by (le))",
               "legendFormat": "p90"
             }
           ]
@@ -131,7 +155,7 @@ data:
           "type": "timeseries",
           "targets": [
             {
-              "expr": "sum(nginx_http_request_duration_seconds_sum:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) / sum(nginx_http_request_duration_seconds_count:2m_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) * 1000",
+              "expr": "sum(nginx_http_request_duration_seconds_sum:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) / sum(nginx_http_request_duration_seconds_count:1h_rate_sum{cluster=~\"$cluster\", namespace=~\"$namespace\", job=~\"$job\"}) * 1000",
               "legendFormat": "avg latency"
             }
           ]
@@ -142,12 +166,12 @@ data:
             "type": "prometheus",
             "uid": "PF4B74AA7F0FE8DA4"
           },
-          "title": "Stream Connections (per server_name)",
+          "title": "Stream Connections (by SNI presence)",
           "type": "timeseries",
           "targets": [
             {
-              "expr": "sum(nginx_stream_connections_total:2m_rate_sum{cluster=~\"$cluster\", server_name=~\"$server_name\"})",
-              "legendFormat": "{{ `{{server_name}}` }}"
+              "expr": "sum by (sni) (nginx_stream_connections_total:1h_rate_sum{cluster=~\"$cluster\", sni=~\"$sni\"})",
+              "legendFormat": "{{ `{{sni}}` }}"
             }
           ]
         },
@@ -161,7 +185,7 @@ data:
           "type": "timeseries",
           "targets": [
             {
-              "expr": "sum(nginx_stream_connections_total:2m_rate_sum{cluster=~\"$cluster\"})",
+              "expr": "sum(nginx_stream_connections_total:1h_rate_sum{cluster=~\"$cluster\"})",
               "legendFormat": "connections"
             }
           ]

@@ -117,6 +117,22 @@ variable "cache_servers" {
   }
 }
 
+variable "cache_storage" {
+  type = object({
+    maxMiBPerNode = number
+    minFreeMiB = number
+  })
+  default = {
+    maxMiBPerNode = 358400
+    minFreeMiB    = 51200
+  }
+  description = <<EOT
+Cache storage configuration for all cache nodes.
+- maxMiBPerNode: Maximum disk space in MiB to use for cache storage on each cache node.
+- minFreeMiB: Minimum free disk space in MiB to maintain on each cache node. The cache will stop caching new content if free space falls below this threshold.
+EOT
+}
+
 variable "cache_admin_enabled" {
   type    = bool
   default = true
